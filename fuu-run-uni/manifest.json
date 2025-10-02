@@ -1,5 +1,5 @@
 {
-    "name" : "fuu-run-uni",
+    "name" : "kiss-the-rain",
     "appid" : "__UNI__E50AF23",
     "description" : "",
     "versionName" : "1.0.0",
@@ -50,7 +50,7 @@
     "quickapp" : {},
     /* 小程序特有相关 */
     "mp-weixin" : {
-        "appid" : "wxc9a8fc1c44fef2aa",
+        "appid" : "wxce46c8cf86c6a432",
         "requiredPrivateInfos" : [ "chooseLocation" ],
         "setting" : {
             "urlCheck" : false,
@@ -58,7 +58,7 @@
             "es6" : true
         },
         "usingComponents" : true,
-		"es6":true
+        "es6" : true
     },
     "mp-alipay" : {
         "usingComponents" : true
