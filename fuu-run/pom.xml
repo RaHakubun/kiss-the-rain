@@ -329,7 +329,8 @@
 <!--        <module>ruoyi-demo</module>-->
 <!--        <module>ruoyi-extend</module>-->
         <module>fuu-oss</module>
-<!--        <module>ruoyi-sms</module>-->
+        <module>test</module>
+        <!--        <module>ruoyi-sms</module>-->
     </modules>
     <packaging>pom</packaging>
 

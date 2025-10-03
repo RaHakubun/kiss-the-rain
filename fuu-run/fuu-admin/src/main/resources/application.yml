@@ -26,6 +26,15 @@ email:
   user: 2315373583@qq.com #你的邮箱地址
   pass: ewnpzgtmrylrdiej #密钥
 
+# 对象存储配置，本地部署的minio
+oss:
+  type: minio
+  endpoint: http://127.0.0.1:9000
+  accessKey: minioadmin
+  secretKey: minioadmin
+  bucketName: dontthink
+  region: us-east-1   # MinIO 默认用 us-east-1，就写死 找补
+
 # 高德配置
 amap:
   key: f51110631520a4d0b129c27807eda4c2 #你的key,这是我自己的key了
