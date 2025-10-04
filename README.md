@@ -1,17 +1,3 @@
-# 🚀 福U跑腿 - 校园跑腿服务平台
-
-```
-⚠️⚠️⚠️注意：fork、转载或二次开发请注明原作者⚠️⚠️⚠️
-```
-
-
-
-## 📢 项目声明
-
-- 本项目仅用于学习交流目的，不在任何平台出售，如有发现请积极举报
-- 本项目是一个全栈项目，包含完整的前后端实现
-- 如果本项目对您有所帮助，欢迎给个 ⭐ Star 支持
-
 
 
 ## 📚 技术栈
@@ -36,17 +22,11 @@
 
 
 
-## 🎯 项目简介
-
-福U跑腿是一款专注于校园场景的综合性跑腿服务平台，采用前后端分离架构，基于 Spring Boot + Vue + Uni-app 开发。
-本项目致力于解决校园内快递代取、餐食代购等日常跑腿需求，为校园师生提供便捷、安全、高效的跑腿服务。
-
-
 
 ### 项目结构
 
 ```
-福U跑腿项目/
+跑腿项目/
 ├── deployment/                # 服务器部署
 │
 ├── docImgs/                   # 系统图例展示
@@ -149,35 +129,6 @@
 - 整合 SensitiveWord 实现敏感词过滤
 - 数据字段防止XSS攻击
 
-## 🎯 项目展示（仅展示部分，其他在docImgs里查看）
-
-### 小程序端界面
-
-<table>
-<tr>
-    <td><img src="https://gitee.com/Karrecy/fuu-run/raw/master/docImgs/mini/万能帮服务.jpg" width="250"/></td>
-    <td><img src="https://gitee.com/Karrecy/fuu-run/raw/master/docImgs/mini/%E4%B8%AA%E4%BA%BA%E4%B8%AD%E5%BF%83.jpg" width="250"/></td>
-    <td><img src="https://gitee.com/Karrecy/fuu-run/raw/master/docImgs/mini/%E4%B8%AA%E4%BA%BA%E4%BF%A1%E6%81%AF.jpg" width="250"/></td>
-</tr>
-<tr>
-    <td><img src="https://gitee.com/Karrecy/fuu-run/raw/master/docImgs/mini/%E5%A1%AB%E5%86%99%E5%9C%B0%E5%9D%80.jpg" width="250"/></td>
-    <td><img src="https://gitee.com/Karrecy/fuu-run/raw/master/docImgs/mini/%E8%AE%A2%E5%8D%95%E5%A4%A7%E5%8E%85.jpg" width="250"/></td>
-    <td><img src="https://gitee.com/Karrecy/fuu-run/raw/master/docImgs/mini/%E8%B7%91%E8%85%BF%E4%B8%AD%E5%BF%83.jpg" width="250"/></td>
-</tr>
-<tr>
-    <td><img src="https://gitee.com/Karrecy/fuu-run/raw/master/docImgs/mini/%E8%B7%91%E8%85%BF%E4%BB%8B%E7%BB%8D.jpg" width="250"/></td>
-    <td><img src="https://gitee.com/Karrecy/fuu-run/raw/master/docImgs/mini/%E9%A6%96%E9%A1%B5.jpg" width="250"/></td>
-    <td></td>
-</tr>
-</table>
-
-
-### 管理后台界面
-![管理后台](https://gitee.com/Karrecy/fuu-run/raw/master/docImgs/admin/%E8%AE%A2%E5%8D%95%E7%AE%A1%E7%90%86.png)
-
-![管理后台](https://gitee.com/Karrecy/fuu-run/raw/master/docImgs/admin/%E8%BD%AE%E6%92%AD%E5%9B%BE%E7%AE%A1%E7%90%86.png)
-
-![管理后台](https://gitee.com/Karrecy/fuu-run/raw/master/docImgs/admin/%E5%8C%BA%E5%9F%9F%E7%AE%A1%E7%90%86.png)
 
 
 
@@ -246,28 +197,3 @@
 - [快速部署服务器（github）](https://github.com/Karrecy/fuu-run/blob/master/deployment/快速部署服务器.md)
 - [快速部署服务器（gitee）](https://gitee.com/Karrecy/fuu-run/blob/master/deployment/快速部署服务器.md)
 
-## 🌝 小程序体验
-
-![管理后台](https://gitee.com/Karrecy/fuu-run/raw/master/docImgs/%E5%B0%8F%E7%A8%8B%E5%BA%8F%E7%A0%81.jpg)
-
-## 🙏 特别鸣谢
-
-- [Ant Design Pro](https://pro.ant.design/) - 开箱即用的中台前端/设计解决方案
-
-- [RuoYi-Vue](https://gitee.com/y_project/RuoYi-Vue) - 基于SpringBoot的权限管理系统
-
-- [SensitiveWord](https://github.com/houbb/sensitive-word) - 基于 DFA 算法的敏感词过滤工具
-
-- [Sa-Token](https://sa-token.dev33.cn/) - 轻量级 Java 权限认证框架
-
-## 🛠️ 技术支持
-
-如有任何问题，请联系客服微信：Tao_Bliess
-
-![管理后台](https://gitee.com/Karrecy/fuu-run/raw/master/docImgs/%E5%BE%AE%E4%BF%A1.jpg)
-
----
-
-<div align="center">
-感谢您的使用！如果觉得项目不错，请给个 ⭐ Star 支持！
-</div>
