@@ -13,9 +13,12 @@ import com.fasterxml.jackson.databind.annotation.JsonSerialize;
 import com.fasterxml.jackson.databind.ser.std.ToStringSerializer;
 import com.karrecy.common.handler.JsonTypeHandler;
 import com.karrecy.order.domain.vo.AddressVO;
+import com.karrecy.order.domain.po.OrderProductItem;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
 import lombok.experimental.Accessors;
+
+import java.util.List;
 
 /**
  * 主订单类
@@ -39,7 +42,7 @@ public class OrderMain implements Serializable {
     private Long schoolId;
 
     /**
-     * 服务类型 0 帮取送 1 代买 2 万能服务
+     * 服务类型 0 帮取送 1 代买 2 万能服务 3 外卖订单
      */
     @TableField("service_type")
     private Integer serviceType;
@@ -133,6 +136,18 @@ public class OrderMain implements Serializable {
      */
     @TableField("runner_id")
     private Long runnerId;
+
+    /**
+     * 商家id
+     */
+    @TableField("merchant_id")
+    private Long merchantId;
+
+    /**
+     * 订单内容（商品列表）
+     */
+    @TableField(value = "order_content", typeHandler = JsonTypeHandler.class)
+    private List<OrderProductItem> orderContent;
 
 
 }

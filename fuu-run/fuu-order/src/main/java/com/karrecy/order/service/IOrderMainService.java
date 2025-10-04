@@ -7,6 +7,7 @@ import com.karrecy.order.domain.dto.OrderCancelDTO;
 import com.karrecy.order.domain.dto.OrderCompleteDTO;
 import com.karrecy.order.domain.dto.OrderQuery;
 import com.karrecy.order.domain.dto.OrderSubmitDTO;
+import com.karrecy.order.domain.dto.MerchantOrderSubmitDTO;
 import com.karrecy.order.domain.po.OrderChat;
 import com.karrecy.order.domain.po.OrderMain;
 import com.baomidou.mybatisplus.extension.service.IService;
@@ -30,6 +31,8 @@ public interface IOrderMainService extends IService<OrderMain> {
      * @return
      */
     PayedVO submit(OrderSubmitDTO orderSubmitDTO);
+
+    PayedVO submitMerchantOrder(MerchantOrderSubmitDTO submitDTO);
 
     /**
      * 大厅订单查询
@@ -110,6 +113,21 @@ public interface IOrderMainService extends IService<OrderMain> {
      * @return
      */
     String cancelbefore(Long orderId);
+
+    /**
+     * 商家订单分页
+     */
+    TableDataInfo<OrderMain> pageMerchantOrders(OrderQuery orderQuery, PageQuery pageQuery);
+
+    /**
+     * 商家接单
+     */
+    void merchantAccept(Long orderId);
+
+    /**
+     * 商家备货完成
+     */
+    void merchantPrepared(Long orderId);
 
     /**
      * 订单退款

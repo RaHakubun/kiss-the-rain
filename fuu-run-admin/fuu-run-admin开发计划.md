@@ -1,8 +1,8 @@
-# `keyi-run` 项目开发计划 (基于实际后端API)
+# `fuu-run` 项目开发计划 (基于实际后端API)
 
 ## 1. 项目概述
 
-*   **项目名称:** keyi-run
+*   **项目名称:** Fuu-run
 *   **项目类型:** 网页管理端后台系统
 *   **目标:** 基于 `fuu-run-admin` 项目骨架，开发一个前端管理界面，对接 `/Users/luobowen/Documents/fuu-run-/fuu-run` 项目中 `fuu-admin` 模块提供的管理端API。
 
@@ -40,7 +40,7 @@
 ## 4. 前端开发计划
 
 *   **阶段一: 项目初始化 (1-2 天)**
-    *   复制 `fuu-run-admin` 项目结构，重命名为 `keyi-run-admin`。
+    *   复制 `fuu-run-admin` 项目结构，重命名为 `fuu-run-admin`。
     *   更新 `package.json`, `title`, `config/config.ts` (修改 `title`, `proxy` 指向实际后端API地址，例如 `http://localhost:8080`)。
     *   安装依赖 (`pnpm install`)。
 

@@ -1,5 +1,5 @@
 export default {
-  'pages.layouts.userLayout.title': '欢迎使用福U跑腿',
+  'pages.layouts.userLayout.title': '欢迎使用咿唔跑腿系统',
   'pages.login.accountLogin.tab': '账户密码登录',
   'pages.login.accountLogin.errorMessage': '登录失败',
   'pages.login.failure': '登录失败，请重试！',

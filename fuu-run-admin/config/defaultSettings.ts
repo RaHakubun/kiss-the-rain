@@ -15,9 +15,9 @@ const Settings: ProLayoutProps & {
   fixedHeader: false,
   fixSiderbar: true,
   colorWeak: false,
-  title: '福U跑腿',
+  title: '咿唔跑腿',
   pwa: true,
-  logo: 'http://static.singoval.com/karrecy-fuu-run/2025/03/06/8e3cf45bfba44b7eb9093129fa4a2a1dpng',
+  logo: 'resource/ED4E74FC-420D-4E74-A474-CD018AA0B2A3.png',
   iconfontUrl: '',
   token: {
     // 参见ts声明，demo 见文档，通过token 修改样式

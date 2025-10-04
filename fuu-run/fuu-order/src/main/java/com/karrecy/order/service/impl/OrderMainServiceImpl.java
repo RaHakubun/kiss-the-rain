@@ -24,6 +24,8 @@ import com.karrecy.common.utils.StringUtils;
 import com.karrecy.common.utils.redis.QueueUtils;
 import com.karrecy.common.utils.redis.RedisUtils;
 import com.karrecy.common.utils.wx.WxHelper;
+import com.karrecy.order.domain.dto.MerchantOrderItemDTO;
+import com.karrecy.order.domain.dto.MerchantOrderSubmitDTO;
 import com.karrecy.order.domain.dto.OrderCancelDTO;
 import com.karrecy.order.domain.dto.OrderCompleteDTO;
 import com.karrecy.order.domain.dto.OrderQuery;
@@ -53,10 +55,14 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.TimeUnit;
+import java.util.stream.Collectors;
 
 import static com.karrecy.common.enums.OrderStatus.CANCELED;
 
@@ -70,6 +76,12 @@ import static com.karrecy.common.enums.OrderStatus.CANCELED;
 @RequiredArgsConstructor
 public class OrderMainServiceImpl extends ServiceImpl<OrderMainMapper, OrderMain> implements IOrderMainService {
 
+    private static final int DEFAULT_FOOD_ORDER_AUTO_CANCEL_SECONDS = 15 * 60;
+    private static final String FOOD_ORDER_TAG = "外卖订单";
+    private static final int GENDER_NO_LIMIT = 2;
+    private static final BigDecimal DEFAULT_FOOD_DELIVERY_RUNNER_FEE = new BigDecimal("3.00");
+    private static final BigDecimal DEFAULT_FOOD_DELIVERY_PLATFORM_RATE = new BigDecimal("0.10");
+
     private final FuuConfig fuuConfig;
     private final WxHelper wxHelper;
 
@@ -81,6 +93,8 @@ public class OrderMainServiceImpl extends ServiceImpl<OrderMainMapper, OrderMain
     private final OrderPaymentMapper orderPaymentMapper;
     private final OrderProgressMapper orderProgressMapper;
     private final OrderChatMapper orderChatMapper;
+    private final MerchantMapper merchantMapper;
+    private final ProductMapper productMapper;
 
     private final WxPayProperties wxPayProperties;
     private final WxPayService wxPayService;
@@ -242,6 +256,8 @@ public class OrderMainServiceImpl extends ServiceImpl<OrderMainMapper, OrderMain
         OrderProgress orderProgress = new OrderProgress();
         orderProgress.setOrderId(orderId);
         orderProgress.setAcceptedTime(null); //接单时间
+        orderProgress.setMerchantAcceptedTime(null);
+        orderProgress.setMerchantPreparedTime(null);
         orderProgress.setDeliveredTime(null); //送达时间
         orderProgress.setCompletedTime(null); //完成时间
         orderProgress.setCompletedType(null); //由谁完成
@@ -300,6 +316,163 @@ public class OrderMainServiceImpl extends ServiceImpl<OrderMainMapper, OrderMain
     }
 
     @Override
+    @Transactional(rollbackFor = Exception.class)
+    public PayedVO submitMerchantOrder(MerchantOrderSubmitDTO submitDTO) {
+        Long uid = LoginHelper.getUserId();
+        if (uid == null) {
+            throw new OrderException("请先登录");
+        }
+
+        UserWx userWx = userWxMapper.selectOne(new LambdaQueryWrapper<UserWx>().eq(UserWx::getUid, uid));
+        if (ObjectUtil.isNull(userWx)) {
+            throw new OrderException("该微信用户不存在");
+        }
+        if (StringUtils.isBlank(userWx.getPhone())) {
+            throw new OrderException("未绑定手机号，不可下单");
+        }
+        if (ObjectUtil.equals(userWx.getCanOrder(), Status.DISABLE.getCode())) {
+            throw new OrderException("账号被拉黑，不可下单");
+        }
+
+        Merchant merchant = merchantMapper.selectById(submitDTO.getMerchantId());
+        if (ObjectUtil.isNull(merchant)) {
+            throw new OrderException("商家不存在");
+        }
+        if (!ObjectUtil.equals(merchant.getStatus(), MerchantStatus.APPROVED.getCode())) {
+            throw new OrderException("商家未上线");
+        }
+        if (!ObjectUtil.equals(merchant.getSchoolId(), submitDTO.getSchoolId())) {
+            throw new OrderException("商家所属学校不匹配");
+        }
+
+        School schoolDB = schoolMapper.selectById(submitDTO.getSchoolId());
+        if (ObjectUtil.isNull(schoolDB)) {
+            throw new OrderException("学校不存在");
+        }
+        if (!ObjectUtil.equals(schoolDB.getStatus(), Status.OK.getCode())) {
+            throw new OrderException("当前学校已关闭，不可下单");
+        }
+
+        AddressVO deliveryAddress = submitDTO.getDeliveryAddress();
+        if (ObjectUtil.isNull(deliveryAddress)) {
+            throw new OrderException("收货地址不能为空");
+        }
+        if (StringUtils.isBlank(deliveryAddress.getTitle()) || StringUtils.isBlank(deliveryAddress.getPhone())) {
+            throw new OrderException("请完善收货地址");
+        }
+
+        List<MerchantOrderItemDTO> items = submitDTO.getItems();
+        if (ObjectUtil.isEmpty(items)) {
+            throw new OrderException("商品列表不能为空");
+        }
+
+        List<Long> productIds = items.stream().map(MerchantOrderItemDTO::getProductId).collect(Collectors.toList());
+        if (productIds.stream().distinct().count() != productIds.size()) {
+            throw new OrderException("请勿重复选择同一商品");
+        }
+
+        List<Product> productList = productMapper.selectBatchIds(productIds);
+        Map<Long, Product> productMap = productList.stream().collect(Collectors.toMap(Product::getId, product -> product));
+        if (productMap.size() != productIds.size()) {
+            throw new OrderException("存在已下架的商品");
+        }
+
+        BigDecimal productTotal = BigDecimal.ZERO;
+        List<OrderProductItem> orderItems = new ArrayList<>();
+        for (MerchantOrderItemDTO item : items) {
+            Product product = productMap.get(item.getProductId());
+            if (ObjectUtil.isNull(product) || !ObjectUtil.equals(product.getMerchantId(), merchant.getId())) {
+                throw new OrderException("商品不存在或不属于当前商家");
+            }
+            if (!ObjectUtil.equals(product.getStatus(), Status.OK.getCode())) {
+                throw new OrderException("商品已下架");
+            }
+            Integer quantity = item.getQuantity();
+            if (ObjectUtil.isNull(quantity) || quantity <= 0) {
+                throw new OrderException("商品数量至少为1");
+            }
+            BigDecimal price = product.getPrice();
+            if (ObjectUtil.isNull(price)) {
+                throw new OrderException("商品价格异常");
+            }
+            BigDecimal subtotal = price.multiply(BigDecimal.valueOf(quantity));
+            productTotal = BigDecimalUtils.add(productTotal, subtotal);
+
+            OrderProductItem orderProductItem = new OrderProductItem();
+            orderProductItem.setProductId(product.getId());
+            orderProductItem.setName(product.getName());
+            orderProductItem.setPrice(price);
+            orderProductItem.setQuantity(quantity);
+            orderProductItem.setImageUrl(product.getImageUrl());
+            orderItems.add(orderProductItem);
+        }
+
+        BigDecimal runnerFee = getFoodDeliveryRunnerFee();
+        BigDecimal totalAmount = BigDecimalUtils.add(productTotal, runnerFee);
+
+        OrderMain orderMain = new OrderMain();
+        orderMain.setSchoolId(schoolDB.getId());
+        orderMain.setServiceType(ServiceType.FOOD_DELIVERY.getCode());
+        orderMain.setTag(FOOD_ORDER_TAG);
+        orderMain.setWeight(null);
+        orderMain.setDetail(StringUtils.isBlank(submitDTO.getRemark()) ? "" : submitDTO.getRemark());
+        orderMain.setIsTimed(Status.DISABLE.getCode());
+        orderMain.setSpecifiedTime(null);
+        int autoCancelTtl = submitDTO.getAutoCancelTtl() != null ? submitDTO.getAutoCancelTtl() : DEFAULT_FOOD_ORDER_AUTO_CANCEL_SECONDS;
+        orderMain.setAutoCancelTtl(autoCancelTtl);
+        orderMain.setGender(GENDER_NO_LIMIT);
+        orderMain.setEstimatedPrice(productTotal);
+        orderMain.setTotalAmount(totalAmount);
+        orderMain.setStatus(OrderStatus.PENDING_PAYMENT.getCode());
+        orderMain.setCreateTime(LocalDateTime.now());
+        orderMain.setUserId(uid);
+        orderMain.setRunnerId(null);
+        orderMain.setMerchantId(merchant.getId());
+        orderMain.setOrderContent(orderItems);
+        orderMain.setStartAddress(buildMerchantAddress(merchant));
+        orderMain.setEndAddress(cloneAddress(deliveryAddress));
+
+        orderMainMapper.insert(orderMain);
+        Long orderId = orderMain.getId();
+
+        OrderPayment orderPayment = new OrderPayment();
+        orderPayment.setOrderId(orderId);
+        orderPayment.setAdditionalAmount(runnerFee);
+        orderPayment.setActualPayment(totalAmount);
+        orderPayment.setPaymentStatus(PayStatus.UNPAID.getCode());
+        orderPayment.setRefundPendingTime(null);
+        orderPayment.setRefundTime(null);
+        orderPayment.setIsCouponed(Status.DISABLE.getCode());
+        orderPayment.setCouponId(null);
+        orderPayment.setDiscountAmount(null);
+        orderPaymentMapper.insert(orderPayment);
+
+        OrderProgress orderProgress = new OrderProgress();
+        orderProgress.setOrderId(orderId);
+        orderProgress.setAcceptedTime(null);
+        orderProgress.setMerchantAcceptedTime(null);
+        orderProgress.setMerchantPreparedTime(null);
+        orderProgress.setDeliveredTime(null);
+        orderProgress.setCompletedTime(null);
+        orderProgress.setCompletedType(null);
+        orderProgress.setCancelTime(null);
+        orderProgress.setCancelReason(null);
+        orderProgress.setCancelUserType(null);
+        orderProgress.setCancelUserId(null);
+        orderProgressMapper.insert(orderProgress);
+
+        PayedVO payedVO = payService.pay(String.format("外卖订单-%s", merchant.getName()), orderId, totalAmount, userWx.getOpenid());
+
+        QueueUtils.addDelayedQueueObject(
+                QueueNames.ORDER_PAY_CANCEL,
+                String.valueOf(orderId),
+                fuuConfig.getPayCancelTtl(),
+                TimeUnit.MINUTES);
+
+        return payedVO;
+    }
+
+    @Override
     public TableDataInfo<OrderMain> pageHall(OrderQuery orderQuery, PageQuery pageQuery) {
         LambdaQueryWrapper<OrderMain> lqm = new LambdaQueryWrapper<OrderMain>()
                 .select(
@@ -318,9 +491,33 @@ public class OrderMainServiceImpl extends ServiceImpl<OrderMainMapper, OrderMain
                 .eq(ObjectUtil.isNotNull(orderQuery.getSchoolId()), OrderMain::getSchoolId, orderQuery.getSchoolId())
                 .eq(ObjectUtil.isNotNull(orderQuery.getOrderUid()), OrderMain::getUserId, orderQuery.getOrderUid())
                 .eq(ObjectUtil.isNotNull(orderQuery.getTakerUid()), OrderMain::getRunnerId, orderQuery.getTakerUid())
-                .eq(ObjectUtil.isNotNull(orderQuery.getServiceType()), OrderMain::getServiceType, orderQuery.getServiceType())
-                .between(ObjectUtil.isNotNull(orderQuery.getBeginTime()), OrderMain::getCreateTime, orderQuery.getBeginTime(), orderQuery.getEndTime())
-                .eq(ObjectUtil.isNotNull(orderQuery.getStatus()), OrderMain::getStatus, orderQuery.getStatus());
+                .eq(ObjectUtil.isNotNull(orderQuery.getServiceType()), OrderMain::getServiceType, orderQuery.getServiceType());
+
+        if (ObjectUtil.isNotNull(orderQuery.getBeginTime()) && ObjectUtil.isNotNull(orderQuery.getEndTime())) {
+            lqm.between(OrderMain::getCreateTime, orderQuery.getBeginTime(), orderQuery.getEndTime());
+        }
+
+        if (ObjectUtil.isNotNull(orderQuery.getStatus())) {
+            lqm.eq(OrderMain::getStatus, orderQuery.getStatus());
+            if (ObjectUtil.equals(orderQuery.getStatus(), OrderStatus.PENDING_DELIVER.getCode())) {
+                lqm.eq(OrderMain::getServiceType, ServiceType.FOOD_DELIVERY.getCode());
+                lqm.isNull(OrderMain::getRunnerId);
+            }
+        } else if (ObjectUtil.isNotNull(orderQuery.getServiceType())) {
+            if (ObjectUtil.equals(orderQuery.getServiceType(), ServiceType.FOOD_DELIVERY.getCode())) {
+                lqm.eq(OrderMain::getStatus, OrderStatus.PENDING_DELIVER.getCode());
+                lqm.isNull(OrderMain::getRunnerId);
+            } else {
+                lqm.eq(OrderMain::getStatus, OrderStatus.PENDING_ACCEPTANCE.getCode());
+            }
+        } else {
+            lqm.and(wrapper -> wrapper
+                    .and(sub -> sub.eq(OrderMain::getStatus, OrderStatus.PENDING_ACCEPTANCE.getCode())
+                            .ne(OrderMain::getServiceType, ServiceType.FOOD_DELIVERY.getCode()))
+                    .or(sub -> sub.eq(OrderMain::getStatus, OrderStatus.PENDING_DELIVER.getCode())
+                            .eq(OrderMain::getServiceType, ServiceType.FOOD_DELIVERY.getCode())
+                            .isNull(OrderMain::getRunnerId)));
+        }
 
         //如果是校区管理员 只能查看自己校区
         if (LoginHelper.isSchoolAdmin()) {
@@ -361,6 +558,22 @@ public class OrderMainServiceImpl extends ServiceImpl<OrderMainMapper, OrderMain
             lqm.between(OrderMain::getCreateTime,orderQuery.getBeginTime(),orderQuery.getEndTime());
         }
         Page<OrderMain> orderMainPage = orderMainMapper.selectPage(pageQuery.build(), lqm);
+        return TableDataInfo.build(orderMainPage);
+    }
+
+    @Override
+    public TableDataInfo<OrderMain> pageMerchantOrders(OrderQuery orderQuery, PageQuery pageQuery) {
+        Merchant merchant = requireApprovedMerchant();
+        LambdaQueryWrapper<OrderMain> wrapper = new LambdaQueryWrapper<OrderMain>()
+                .eq(OrderMain::getMerchantId, merchant.getId())
+                .eq(OrderMain::getServiceType, ServiceType.FOOD_DELIVERY.getCode())
+                .orderByDesc(OrderMain::getCreateTime)
+                .eq(ObjectUtil.isNotNull(orderQuery.getId()), OrderMain::getId, orderQuery.getId())
+                .eq(ObjectUtil.isNotNull(orderQuery.getStatus()), OrderMain::getStatus, orderQuery.getStatus());
+        if (ObjectUtil.isNotNull(orderQuery.getBeginTime()) && ObjectUtil.isNotNull(orderQuery.getEndTime())) {
+            wrapper.between(OrderMain::getCreateTime, orderQuery.getBeginTime(), orderQuery.getEndTime());
+        }
+        Page<OrderMain> orderMainPage = orderMainMapper.selectPage(pageQuery.build(), wrapper);
         return TableDataInfo.build(orderMainPage);
     }
 
@@ -608,6 +821,81 @@ public class OrderMainServiceImpl extends ServiceImpl<OrderMainMapper, OrderMain
         orderPaymentMapper.updateById(orderPaymentDB);
     }
 
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void merchantAccept(Long orderId) {
+        Merchant merchant = requireApprovedMerchant();
+        String lockKey = "order:merchant:accept:" + orderId;
+        RLock lock = redissonClient.getLock(lockKey);
+        try {
+            boolean locked = lock.tryLock(5, 30, TimeUnit.SECONDS);
+            if (!locked) {
+                throw new OrderException("订单正在处理中，请稍后重试");
+            }
+            OrderMain orderMainDB = orderMainMapper.selectById(orderId);
+            validateMerchantOrder(merchant, orderMainDB);
+            if (!ObjectUtil.equals(orderMainDB.getStatus(), OrderStatus.PENDING_ACCEPTANCE.getCode())) {
+                throw new OrderException("当前状态不可接单");
+            }
+
+            orderMainDB.setStatus(OrderStatus.PREPARING.getCode());
+            orderMainMapper.updateById(orderMainDB);
+
+            OrderProgress orderProgressDB = orderProgressMapper.selectById(orderId);
+            if (orderProgressDB != null) {
+                orderProgressDB.setMerchantAcceptedTime(LocalDateTime.now());
+                orderProgressMapper.updateById(orderProgressDB);
+            }
+
+            sendOrderStatusChange(orderMainDB, OrderStatus.PREPARING, "商家已接单，正在备货");
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new OrderException("接单操作被中断");
+        } finally {
+            if (lock.isHeldByCurrentThread()) {
+                lock.unlock();
+            }
+        }
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void merchantPrepared(Long orderId) {
+        Merchant merchant = requireApprovedMerchant();
+        String lockKey = "order:merchant:prepared:" + orderId;
+        RLock lock = redissonClient.getLock(lockKey);
+        try {
+            boolean locked = lock.tryLock(5, 30, TimeUnit.SECONDS);
+            if (!locked) {
+                throw new OrderException("订单正在处理中，请稍后重试");
+            }
+            OrderMain orderMainDB = orderMainMapper.selectById(orderId);
+            validateMerchantOrder(merchant, orderMainDB);
+            if (!ObjectUtil.equals(orderMainDB.getStatus(), OrderStatus.PREPARING.getCode())) {
+                throw new OrderException("当前状态不可完成备货");
+            }
+
+            orderMainDB.setRunnerId(null);
+            orderMainDB.setStatus(OrderStatus.PENDING_DELIVER.getCode());
+            orderMainMapper.updateById(orderMainDB);
+
+            OrderProgress orderProgressDB = orderProgressMapper.selectById(orderId);
+            if (orderProgressDB != null) {
+                orderProgressDB.setMerchantPreparedTime(LocalDateTime.now());
+                orderProgressMapper.updateById(orderProgressDB);
+            }
+
+            sendOrderStatusChange(orderMainDB, OrderStatus.PENDING_DELIVER, "商家已备货，等待配送");
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new OrderException("备货操作被中断");
+        } finally {
+            if (lock.isHeldByCurrentThread()) {
+                lock.unlock();
+            }
+        }
+    }
+
     /**
      * 跑腿员接单
      * @param orderId
@@ -642,6 +930,11 @@ public class OrderMainServiceImpl extends ServiceImpl<OrderMainMapper, OrderMain
             if (ObjectUtil.equals(orderMainDB.getUserId(),uid)) {
                 throw new OrderException("自己的订单不可接单");
             }
+
+            if (ObjectUtil.equals(orderMainDB.getStatus(), OrderStatus.PENDING_DELIVER.getCode())) {
+                handlePreparedFoodDeliveryAcceptance(orderMainDB, uid);
+                return;
+            }
             //判断当前订单状态 是否为待接单
             if (!ObjectUtil.equals(orderMainDB.getStatus(),OrderStatus.PENDING_ACCEPTANCE.getCode())) {
                 throw new OrderException("订单状态已更改，请重试");
@@ -662,27 +955,8 @@ public class OrderMainServiceImpl extends ServiceImpl<OrderMainMapper, OrderMain
             orderProgressDB.setAcceptedTime(LocalDateTime.now());
             orderProgressMapper.updateById(orderProgressDB);
 
-
-            List<WxMaSubscribeMessage.MsgData> msgData = wxHelper.buildOrderStatusData(
-                    orderId,
-                    orderMainDB.getTag(),
-                    OrderStatus.getString(OrderStatus.PENDING_DELIVER.getCode()),
-                    "跑腿员已接单，等待配送"
-            );
-            UserWx orderUser = userWxMapper.selectOne(new LambdaQueryWrapper<UserWx>().eq(UserWx::getUid, orderMainDB.getUserId()));
-            wxHelper.sendSubMsg(
-                    msgData,
-                    WxHelper.PAGE_ORDER_DETAIL+"?id="+orderId,
-                    WxHelper.TEMPLATE_ORDER_STATUS_CHANGE,
-                    orderUser.getOpenid()
-            );
-
-            //记录活跃跑腿员
-            RedisUtils.recordAU(
-                    LocalDate.now().toString(),
-                    orderMainDB.getRunnerId().toString(),
-                    CacheNames.DAILY_AU_RUNNER
-            );
+            sendOrderStatusChange(orderMainDB, OrderStatus.PENDING_DELIVER, "跑腿员已接单，等待配送");
+            recordRunnerActive(orderMainDB.getRunnerId());
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             throw new OrderException("接单操作被中断");
@@ -875,49 +1149,119 @@ public class OrderMainServiceImpl extends ServiceImpl<OrderMainMapper, OrderMain
         orderProgressDB.setCompletedType(user.getUserType());
         orderProgressMapper.updateById(orderProgressDB);
 
-        //收益分发
-        School schoolDB = schoolMapper.selectById(orderMainDB.getSchoolId());
-        Integer profitPlat = schoolDB.getProfitPlat(); //平台收益占比
-        Integer profitAgent = schoolDB.getProfitAgent(); //代理收益占比
-        Integer profitRunner = schoolDB.getProfitRunner(); //跑腿收益占比
-        Integer totalProfit = profitRunner + profitAgent + profitPlat;
-        //计算收益
-        OrderPayment orderPaymentDB = orderPaymentMapper.selectById(orderId);
-        BigDecimal totalAmount = orderMainDB.getTotalAmount();
-        BigDecimal profitPlatAmount = BigDecimalUtils.multiply(totalAmount,
-                BigDecimalUtils.divide(new BigDecimal(profitPlat),new BigDecimal(totalProfit)));
-        BigDecimal profitAgentAmount = BigDecimalUtils.multiply(totalAmount,
-                BigDecimalUtils.divide(new BigDecimal(profitAgent),new BigDecimal(totalProfit)));
-        BigDecimal profitRunnerAmount = BigDecimalUtils.multiply(totalAmount,
-                BigDecimalUtils.divide(new BigDecimal(profitRunner),new BigDecimal(totalProfit)));
-        Long adminId = UserConstants.ADMIN_ID;
-        Long runnerId = orderMainDB.getRunnerId();
-        Long agentUid = schoolDB.getBelongUid();
-        Wallet walletAdmin = walletMapper.selectById(adminId);
-        Wallet walletRunner = walletMapper.selectById(runnerId);
-        Wallet walletAgent = walletMapper.selectById(agentUid);
-        walletAdmin.setBalance(BigDecimalUtils.add(walletAdmin.getBalance(),profitPlatAmount));
-        walletAdmin.setUpdateTime(LocalDateTime.now());
-        walletRunner.setBalance(BigDecimalUtils.add(walletRunner.getBalance(),profitRunnerAmount));
-        walletRunner.setUpdateTime(LocalDateTime.now());
-        walletAgent.setBalance(BigDecimalUtils.add(walletAgent.getBalance(),profitAgentAmount));
-        walletAgent.setUpdateTime(LocalDateTime.now());
-        walletMapper.updateById(walletAdmin);
-        walletMapper.updateById(walletRunner);
-        walletMapper.updateById(walletAgent);
-        //插入资金流动表
-        CapitalFlow capitalFlow = new CapitalFlow();
-        capitalFlow.setOrderId(orderId);
-        capitalFlow.setUserId(orderMainDB.getUserId());
-        capitalFlow.setAgentId(agentUid);
-        capitalFlow.setRunnerId(runnerId);
-        capitalFlow.setProfitPlat(profitPlatAmount);
-        capitalFlow.setProfitAgent(profitAgentAmount);
-        capitalFlow.setProfitRunner(profitRunnerAmount);
-        capitalFlow.setProfitUser(BigDecimalUtils.multiply(orderPaymentDB.getActualPayment(),new BigDecimal(-1)));
-        capitalFlow.setType(CapitalType.ORDER_COMPLETE.getCode());
-        capitalFlow.setCreateTime(LocalDateTime.now());
-        capitalFlowMapper.insert(capitalFlow);
+        // 根据订单类型进行收益分发
+        // 检查是否为外卖订单 (假设 serviceType 3 为外卖)
+        if (ObjectUtil.equals(orderMainDB.getServiceType(), ServiceType.FOOD_DELIVERY.getCode())) {
+            // 外卖订单分账逻辑
+            Long merchantId = orderMainDB.getMerchantId();
+            if (ObjectUtil.isNull(merchantId)) {
+                throw new OrderException("外卖订单商家ID不能为空");
+            }
+            Merchant merchant = merchantMapper.selectById(merchantId);
+            Long merchantOwnerUid = merchant.getOwnerUid();
+            Long runnerId = orderMainDB.getRunnerId();
+            Long adminId = UserConstants.ADMIN_ID;
+
+            // 计算收益
+            BigDecimal totalAmount = orderMainDB.getTotalAmount();
+            BigDecimal runnerFee = getFoodDeliveryRunnerFee().setScale(2, RoundingMode.HALF_UP);
+            BigDecimal amountForDistribution = totalAmount.subtract(runnerFee);
+            if (amountForDistribution.compareTo(BigDecimal.ZERO) < 0) {
+                amountForDistribution = BigDecimal.ZERO;
+            }
+            BigDecimal platformCommissionRate = getFoodDeliveryPlatformCommission();
+            BigDecimal profitPlatAmount = amountForDistribution.multiply(platformCommissionRate)
+                    .setScale(2, RoundingMode.HALF_UP);
+            BigDecimal profitMerchantAmount = amountForDistribution.subtract(profitPlatAmount)
+                    .setScale(2, RoundingMode.HALF_UP);
+            BigDecimal profitRunnerAmount = runnerFee;
+
+            // 更新钱包
+            Wallet walletMerchant = walletMapper.selectById(merchantOwnerUid);
+            if (walletMerchant == null) {
+                throw new OrderException("商家钱包不存在");
+            }
+            Wallet walletAdmin = walletMapper.selectById(adminId);
+            if (walletAdmin == null) {
+                throw new OrderException("平台钱包不存在");
+            }
+            Wallet walletRunner = null;
+            if (runnerId != null) {
+                walletRunner = walletMapper.selectById(runnerId);
+                if (walletRunner == null) {
+                    throw new OrderException("跑腿员钱包不存在");
+                }
+            }
+
+            LocalDateTime now = LocalDateTime.now();
+            walletMerchant.setBalance(BigDecimalUtils.add(walletMerchant.getBalance(), profitMerchantAmount));
+            walletMerchant.setUpdateTime(now);
+            walletAdmin.setBalance(BigDecimalUtils.add(walletAdmin.getBalance(), profitPlatAmount));
+            walletAdmin.setUpdateTime(now);
+            walletMapper.updateById(walletMerchant);
+            walletMapper.updateById(walletAdmin);
+            if (walletRunner != null) {
+                walletRunner.setBalance(BigDecimalUtils.add(walletRunner.getBalance(), profitRunnerAmount));
+                walletRunner.setUpdateTime(now);
+                walletMapper.updateById(walletRunner);
+            }
+
+            // 插入资金流动表
+            CapitalFlow capitalFlow = new CapitalFlow();
+            capitalFlow.setOrderId(orderId);
+            capitalFlow.setUserId(orderMainDB.getUserId());
+            capitalFlow.setRunnerId(runnerId);
+            capitalFlow.setProfitPlat(profitPlatAmount);
+            capitalFlow.setProfitRunner(profitRunnerAmount);
+            capitalFlow.setProfitMerchant(profitMerchantAmount); // 记录商家收益
+            capitalFlow.setType(CapitalType.ORDER_COMPLETE.getCode());
+            capitalFlow.setCreateTime(LocalDateTime.now());
+            capitalFlowMapper.insert(capitalFlow);
+
+        } else {
+            // 原有的跑腿订单分账逻辑
+            School schoolDB = schoolMapper.selectById(orderMainDB.getSchoolId());
+            Integer profitPlat = schoolDB.getProfitPlat(); //平台收益占比
+            Integer profitAgent = schoolDB.getProfitAgent(); //代理收益占比
+            Integer profitRunner = schoolDB.getProfitRunner(); //跑腿收益占比
+            Integer totalProfit = profitRunner + profitAgent + profitPlat;
+            //计算收益
+            BigDecimal totalAmount = orderMainDB.getTotalAmount();
+            BigDecimal profitPlatAmount = BigDecimalUtils.multiply(totalAmount,
+                    BigDecimalUtils.divide(new BigDecimal(profitPlat),new BigDecimal(totalProfit)));
+            BigDecimal profitAgentAmount = BigDecimalUtils.multiply(totalAmount,
+                    BigDecimalUtils.divide(new BigDecimal(profitAgent),new BigDecimal(totalProfit)));
+            BigDecimal profitRunnerAmount = BigDecimalUtils.multiply(totalAmount,
+                    BigDecimalUtils.divide(new BigDecimal(profitRunner),new BigDecimal(totalProfit)));
+            Long adminId = UserConstants.ADMIN_ID;
+            Long runnerId = orderMainDB.getRunnerId();
+            Long agentUid = schoolDB.getBelongUid();
+            Wallet walletAdmin = walletMapper.selectById(adminId);
+            Wallet walletRunner = walletMapper.selectById(runnerId);
+            Wallet walletAgent = walletMapper.selectById(agentUid);
+            walletAdmin.setBalance(BigDecimalUtils.add(walletAdmin.getBalance(),profitPlatAmount));
+            walletAdmin.setUpdateTime(LocalDateTime.now());
+            walletRunner.setBalance(BigDecimalUtils.add(walletRunner.getBalance(),profitRunnerAmount));
+            walletRunner.setUpdateTime(LocalDateTime.now());
+            walletAgent.setBalance(BigDecimalUtils.add(walletAgent.getBalance(),profitAgentAmount));
+            walletAgent.setUpdateTime(LocalDateTime.now());
+            walletMapper.updateById(walletAdmin);
+            walletMapper.updateById(walletRunner);
+            walletMapper.updateById(walletAgent);
+            //插入资金流动表
+            CapitalFlow capitalFlow = new CapitalFlow();
+            capitalFlow.setOrderId(orderId);
+            capitalFlow.setUserId(orderMainDB.getUserId());
+            capitalFlow.setAgentId(agentUid);
+            capitalFlow.setRunnerId(runnerId);
+            capitalFlow.setProfitPlat(profitPlatAmount);
+            capitalFlow.setProfitAgent(profitAgentAmount);
+            capitalFlow.setProfitRunner(profitRunnerAmount);
+            capitalFlow.setProfitUser(BigDecimalUtils.multiply(orderMainDB.getTotalAmount(),new BigDecimal(-1)));
+            capitalFlow.setType(CapitalType.ORDER_COMPLETE.getCode());
+            capitalFlow.setCreateTime(LocalDateTime.now());
+            capitalFlowMapper.insert(capitalFlow);
+        }
 
         //通知跑腿员
         List<WxMaSubscribeMessage.MsgData> msgData = wxHelper.buildOrderStatusData(
@@ -1220,6 +1564,120 @@ public class OrderMainServiceImpl extends ServiceImpl<OrderMainMapper, OrderMain
     }
 
 
+
+    private AddressVO buildMerchantAddress(Merchant merchant) {
+        AddressVO addressVO = new AddressVO();
+        addressVO.setTitle(merchant.getName());
+        addressVO.setDetail(merchant.getAddressDetail());
+        addressVO.setLon(merchant.getLon());
+        addressVO.setLat(merchant.getLat());
+        addressVO.setName(merchant.getContactName());
+        addressVO.setPhone(merchant.getContactPhone());
+        return addressVO;
+    }
+
+    private AddressVO cloneAddress(AddressVO source) {
+        if (source == null) {
+            return null;
+        }
+        AddressVO target = new AddressVO();
+        target.setTitle(source.getTitle());
+        target.setDetail(source.getDetail());
+        target.setLon(source.getLon());
+        target.setLat(source.getLat());
+        target.setName(source.getName());
+        target.setPhone(source.getPhone());
+        return target;
+    }
+
+    private BigDecimal getFoodDeliveryRunnerFee() {
+        BigDecimal configured = fuuConfig.getFoodDeliveryRunnerFee();
+        if (ObjectUtil.isNull(configured) || configured.compareTo(BigDecimal.ZERO) < 0) {
+            return DEFAULT_FOOD_DELIVERY_RUNNER_FEE;
+        }
+        return configured;
+    }
+
+    private BigDecimal getFoodDeliveryPlatformCommission() {
+        BigDecimal configured = fuuConfig.getFoodDeliveryPlatformCommission();
+        if (ObjectUtil.isNull(configured) || configured.compareTo(BigDecimal.ZERO) < 0) {
+            return DEFAULT_FOOD_DELIVERY_PLATFORM_RATE;
+        }
+        return configured;
+    }
+
+    private void handlePreparedFoodDeliveryAcceptance(OrderMain orderMainDB, Long runnerId) {
+        if (!ObjectUtil.equals(orderMainDB.getServiceType(), ServiceType.FOOD_DELIVERY.getCode())) {
+            throw new OrderException("订单状态已更改，请重试");
+        }
+        if (ObjectUtil.isNotNull(orderMainDB.getRunnerId())) {
+            throw new OrderException("订单状态已更改，请重试");
+        }
+        orderMainDB.setRunnerId(runnerId);
+        orderMainMapper.updateById(orderMainDB);
+
+        OrderProgress orderProgressDB = orderProgressMapper.selectById(orderMainDB.getId());
+        if (orderProgressDB != null) {
+            orderProgressDB.setAcceptedTime(LocalDateTime.now());
+            orderProgressMapper.updateById(orderProgressDB);
+        }
+
+        sendOrderStatusChange(orderMainDB, OrderStatus.PENDING_DELIVER, "跑腿员已接单，等待配送");
+        recordRunnerActive(runnerId);
+    }
+
+    private void recordRunnerActive(Long runnerId) {
+        if (runnerId == null) {
+            return;
+        }
+        RedisUtils.recordAU(
+                LocalDate.now().toString(),
+                runnerId.toString(),
+                CacheNames.DAILY_AU_RUNNER
+        );
+    }
+
+    private void sendOrderStatusChange(OrderMain orderMain, OrderStatus status, String remark) {
+        List<WxMaSubscribeMessage.MsgData> msgData = wxHelper.buildOrderStatusData(
+                orderMain.getId(),
+                orderMain.getTag(),
+                OrderStatus.getString(status.getCode()),
+                remark
+        );
+        UserWx orderUser = userWxMapper.selectOne(new LambdaQueryWrapper<UserWx>().eq(UserWx::getUid, orderMain.getUserId()));
+        if (orderUser != null) {
+            wxHelper.sendSubMsg(
+                    msgData,
+                    WxHelper.PAGE_ORDER_DETAIL + "?id=" + orderMain.getId(),
+                    WxHelper.TEMPLATE_ORDER_STATUS_CHANGE,
+                    orderUser.getOpenid()
+            );
+        }
+    }
+
+    private Merchant requireApprovedMerchant() {
+        Long uid = LoginHelper.getUserId();
+        if (uid == null) {
+            throw new OrderException("请先登录");
+        }
+        Merchant merchant = merchantMapper.selectOne(new LambdaQueryWrapper<Merchant>().eq(Merchant::getOwnerUid, uid));
+        if (ObjectUtil.isNull(merchant)) {
+            throw new OrderException("尚未申请入驻");
+        }
+        if (!ObjectUtil.equals(merchant.getStatus(), MerchantStatus.APPROVED.getCode())) {
+            throw new OrderException("商家未审核通过");
+        }
+        return merchant;
+    }
+
+    private void validateMerchantOrder(Merchant merchant, OrderMain orderMain) {
+        if (ObjectUtil.isNull(orderMain) || !ObjectUtil.equals(orderMain.getMerchantId(), merchant.getId())) {
+            throw new OrderException("订单不存在");
+        }
+        if (!ObjectUtil.equals(orderMain.getServiceType(), ServiceType.FOOD_DELIVERY.getCode())) {
+            throw new OrderException("非外卖订单");
+        }
+    }
 
     /**
      * 检查字段是否合法

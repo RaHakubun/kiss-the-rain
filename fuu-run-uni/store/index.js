@@ -8,7 +8,8 @@ const store = createStore({
     userInfo: null, // 用户信息
 	currSchool:null, //当前学校信息
 	config:null, //系统配置
-	weather:null //天气
+	weather:null, //天气
+	merchantInfo:null //商家信息
   },
   mutations: {
 	  setAppLaunch(state,bool) {
@@ -26,6 +27,10 @@ const store = createStore({
 	setWeather(state,weather) {
 		state.weather = weather;
 		 console.log('设置天气成功');
+	},
+	setMerchant(state, merchant) {
+		state.merchantInfo = merchant;
+		console.log('设置商家信息成功');
 	},
     // 登录
     login(state, user) {

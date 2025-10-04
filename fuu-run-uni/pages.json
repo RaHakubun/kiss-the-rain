@@ -201,6 +201,49 @@
 			"style": {
 				"navigationBarTitleText": "用户协议"
 			}
+		},
+		{
+			"path": "pages/merchant/dashboard/dashboard",
+			"style": {
+				"navigationBarTitleText": "商家中心"
+			}
+		},
+		{
+			"path": "pages/merchant/store/store",
+			"style": {
+				"navigationBarTitleText": "店铺资料"
+			}
+		},
+		{
+			"path": "pages/merchant/menu/menu",
+			"style": {
+				"navigationBarTitleText": "商品菜单"
+			}
+		},
+		{
+			"path": "pages/merchant/orders/orders",
+			"style": {
+				"navigationBarTitleText": "商家订单",
+				"enablePullDownRefresh": true
+			}
+		},
+		{
+			"path": "pages/API/merchant/list",
+			"style": {
+				"navigationBarTitleText": "外卖商家"
+			}
+		},
+		{
+			"path": "pages/API/merchant/detail",
+			"style": {
+				"navigationBarTitleText": "外卖点餐"
+			}
+		},
+		{
+			"path": "pages/API/merchant/apply/apply",
+			"style": {
+				"navigationBarTitleText": "商家入驻"
+			}
 		}
 	],
 	"tabBar": {

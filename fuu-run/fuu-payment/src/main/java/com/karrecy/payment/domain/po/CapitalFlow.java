@@ -71,6 +71,9 @@ public class CapitalFlow {
     @TableField("profit_user")
     private BigDecimal profitUser;
 
+    @TableField("profit_merchant")
+    private BigDecimal profitMerchant;
+
     /**
      * 平台收益
      */

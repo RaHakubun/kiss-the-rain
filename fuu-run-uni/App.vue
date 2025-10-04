@@ -6,6 +6,7 @@
 <script>
 	import {checkLogin,xcxLogin,getInfo,login} from "@/request/apis/login.js";
 	import {getSchool} from "@/request/apis/school.js";
+	import { getOwnStoreInfo } from "@/request/apis/merchant.js";
 	
 	export default {
 	
@@ -52,17 +53,52 @@
 					let token = loginRes.data.token
 					uni.setStorageSync("token",token)
 				}
-				let info = await getInfo();
-				console.log(info);
-				this.$store.commit('login', info.data.user);
-				this.$store.commit('setConfig', info.data.config);
-				this.checkSchool()
+			let info = await getInfo();
+			console.log(info);
+			this.$store.commit('login', info.data.user);
+			this.$store.commit('setConfig', info.data.config);
+			const merchantInfo = await this.syncMerchantInfo();
+			if (merchantInfo && merchantInfo.status === 1) {
+				await this.ensureMerchantSchool(merchantInfo.schoolId);
+				this.$store.commit('setAppLaunch', true);
+				uni.reLaunch({
+					url: '/pages/merchant/dashboard/dashboard'
+				});
+				return;
+			}
+			this.checkSchool()
 			},
 			async getCode() {
 				const code = await getLoginCode();
 				return code;
 			}
-		
+			,
+			async syncMerchantInfo() {
+				try {
+					const res = await getOwnStoreInfo();
+					if (res && res.data) {
+						this.$store.commit('setMerchant', res.data);
+						return res.data;
+					}
+				} catch (error) {
+					console.warn('获取商家信息失败', error);
+				}
+				this.$store.commit('setMerchant', null);
+				return null;
+			},
+			async ensureMerchantSchool(schoolId) {
+				if (!schoolId) {
+					return;
+				}
+				try {
+					const res = await getSchool(schoolId);
+					this.$store.commit('setSchool', res.data);
+					uni.setStorageSync("currentSchool", res.data);
+				} catch (error) {
+					console.warn('加载商家校园信息失败', error);
+				}
+			}
+
 			
 		},
 		
@@ -84,5 +120,4 @@
 	  });
 	};
 </script>
-
 

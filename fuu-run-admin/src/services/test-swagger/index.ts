@@ -17,6 +17,7 @@ import * as profileController from './profileController';
 import * as regionController from './regionController';
 import * as runnerApplyController from './runnerApplyController';
 import * as schoolController from './schoolController';
+import * as merchantAdminController from './merchantAdminController';
 import * as systemController from './systemController';
 import * as tagController from './tagController';
 import * as userPcController from './userPcController';
@@ -24,6 +25,7 @@ import * as userWxController from './userWxController';
 export default {
   userPcController,
   runnerApplyController,
+  merchantAdminController,
   profileController,
   ossConfigController,
   moneyController,

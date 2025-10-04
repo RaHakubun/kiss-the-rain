@@ -1,5 +1,5 @@
 <template>
-	 <nut-navbar  fixed="true" placeholder="true">
+	 <nut-navbar :fixed="true" :placeholder="true">
 	    <template #left>
 			<div @click="goToSelectSchool" style="display: flex; align-items: center; width: 120px; overflow: hidden;color: black;">
 			  <span style="font-size: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
@@ -33,6 +33,7 @@
 	    <nut-grid-item @click="toOrderQusong"  text="帮送"><nut-icon font-class-name="gridIcon" name="/static/index/song.jpg" /></nut-grid-item>
 	    <nut-grid-item @click="toOrderBangmai" text="帮买"><nut-icon font-class-name="gridIcon" name="/static/index/mai.jpg" /></nut-grid-item>
 	    <nut-grid-item @click="toOrderWanneg" text="万能"><nut-icon font-class-name="gridIcon" name="/static/index/wan.jpg" /></nut-grid-item>
+	    <nut-grid-item @click="toMerchantList" text="外卖"><nut-icon font-class-name="gridIcon" name="/static/icons/查看订单.png" /></nut-grid-item>
 	  </nut-grid>
 	  
 	  <!-- <span @click="toLogin">test</span> -->
@@ -49,6 +50,7 @@
 	export default {
 		data() {
 			return {
+				page: 0,
 				list:[
             'http://static.singoval.com/karrecy-fuu-run/2025/03/06/bab257d740f14abbbcd1e605a131cce1png',
             'http://static.singoval.com/karrecy-fuu-run/2025/03/06/aa76e46925d64c8480a354545148d153jpg',
@@ -99,6 +101,11 @@
 			toLogin() {
 				uni.navigateTo({
 					url:'/pages/API/login/login'
+				})
+			},
+			toMerchantList() {
+				uni.navigateTo({
+					url:'/pages/API/merchant/list'
 				})
 			},
 			toChat() {

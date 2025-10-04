@@ -16,7 +16,11 @@ public enum ServiceType {
     /**
      * 万能帮
      */
-    GENERAL_HELP(2);
+    GENERAL_HELP(2),
+    /**
+     * 外卖订单
+     */
+    FOOD_DELIVERY(3);
 
     private final Integer code;
 

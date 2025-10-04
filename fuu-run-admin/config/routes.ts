@@ -242,6 +242,13 @@ export default [
         component: './school/region',
         perms: 'address:region:view',
         access: 'routeFilter',
+      },
+      {
+        path: '/school/merchant',
+        name: 'merchant',
+        component: './school/merchant',
+        perms: 'merchant:admin:list',
+        access: 'routeFilter',
       }
     ]
   },

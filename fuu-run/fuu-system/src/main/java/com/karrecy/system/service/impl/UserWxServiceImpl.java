@@ -42,7 +42,7 @@ public class UserWxServiceImpl extends ServiceImpl<UserWxMapper, UserWx> impleme
     @Override
     public UserWx createNewUser() {
         return new UserWx()
-                .setAvatar("http://static.singoval.com/karrecy-fuu-run/2025/03/06/a47d546a446e40a3aba137625ac362ddjpg")
+                .setAvatar("resource/ED4E74FC-420D-4E74-A474-CD018AA0B2A3.png")
                 .setNickname("用户"+getUserCount())
                 .setPhone(null)
                 .setCanOrder(0)

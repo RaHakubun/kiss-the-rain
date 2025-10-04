@@ -32,6 +32,17 @@
     </view>
   </view>
 
+  <view @click="toMerchantApply" class="cellBox">
+    <view class="cell-left">
+      <image class="cellImg" src="/static/profile/business-icon-buyers-club.png" mode=""></image>
+      <span class="cellTitle">商家入驻</span>
+    </view>
+    <view class="cell-right">
+      <span class="cellDesc">{{ merchantStatusText }}</span>
+      <image class="cellRight" src="/static/icons/right_grey.png" mode=""></image>
+    </view>
+  </view>
+
   <view @click="toOrderList" class="cellBox">
     <view class="cell-left">
       <image class="cellImg" src="/static/profile/订单.png" mode=""></image>
@@ -141,6 +152,19 @@
 				visible1:false, //检查有没有选择校区dialog
 			}
 		},
+		computed: {
+			merchantInfo() {
+				return this.$store.state.merchantInfo;
+			},
+			merchantStatusText() {
+				const info = this.merchantInfo;
+				if (!info || info.status === undefined || info.status === null) {
+					return '立即申请';
+				}
+				const map = { 0: '待审核', 1: '已通过', 2: '已拒绝', 3: '已禁用' };
+				return map[info.status] || '立即申请';
+			}
+		},
 		onLoad() {
 
 		},
@@ -148,6 +172,11 @@
 			this.initData()
 		},	
 		methods: {
+			toMerchantApply(){
+				uni.navigateTo({
+					url:'/pages/API/merchant/apply/apply'
+				});
+			},
 			toSetting(){
 				uni.navigateTo({
 					url:"/pages/API/user/setting/setting"

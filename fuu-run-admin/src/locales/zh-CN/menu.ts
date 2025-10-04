@@ -70,6 +70,7 @@ export default {
   'menu.school': '学校管理',
   'menu.school.campus': '校区管理',
   'menu.school.region': '区域管理',
+  'menu.school.merchant': '商家管理',
   'menu.oss': 'OSS管理',
   'menu.oss.oss-manage': 'OSS管理',
   'menu.oss.oss-config': 'OSS配置',

@@ -35,6 +35,18 @@ public class OrderProgress implements Serializable {
     private LocalDateTime acceptedTime;
 
     /**
+     * 商家接单时间
+     */
+    @TableField("merchant_accepted_time")
+    private LocalDateTime merchantAcceptedTime;
+
+    /**
+     * 商家备货完成时间
+     */
+    @TableField("merchant_prepared_time")
+    private LocalDateTime merchantPreparedTime;
+
+    /**
      * 开始配送时间
      */
     @TableField("delivering_time")

@@ -4,6 +4,8 @@ import lombok.Data;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.stereotype.Component;
 
+import java.math.BigDecimal;
+
 /**
  * 项目相关配置
  */
@@ -63,4 +65,14 @@ public class FuuConfig {
      * 用户地址上限
      */
     private Integer maxAddress;
+
+    /**
+     * 外卖订单跑腿基础费用（元）
+     */
+    private BigDecimal foodDeliveryRunnerFee = new BigDecimal("3.00");
+
+    /**
+     * 外卖订单平台佣金比例 (0-1)
+     */
+    private BigDecimal foodDeliveryPlatformCommission = new BigDecimal("0.10");
 }

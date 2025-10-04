@@ -112,7 +112,7 @@ spring:
   datasource:
     driverClassName: com.mysql.cj.jdbc.Driver
 #     rewriteBatchedStatements=true
-    url: jdbc:mysql://localhost:3306/keyidb?useUnicode=true&characterEncoding=utf8&serverTimezone=GMT%2B8&autoReconnect=true
+    url: jdbc:mysql://localhost:3306/leonaky?useUnicode=true&characterEncoding=utf8&serverTimezone=GMT%2B8&autoReconnect=true
     username: root
     password: 12345678
 
